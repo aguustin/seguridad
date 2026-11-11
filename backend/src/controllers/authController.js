@@ -1,14 +1,22 @@
 const jwt = require('jsonwebtoken');
-const { Admin, SecurityStaff, Client } = require('../models');
+const { Admin, SecurityStaff, Client, Neighborhood } = require('../models');
 const faceService = require('../services/faceService');
 const auditService = require('../services/auditService');
 const { MODEL_BY_ROLE } = require('../middleware/auth');
+const { haversineDistanceMeters } = require('../utils/geo');
 
 function generateToken(payload) {
   return jwt.sign(payload, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 }
+
+// Radio por defecto (metros) para el check-in/check-out facial por GPS
+// desde el celular propio del guardia, cuando el barrio todavía no tiene
+// un checkInRadiusMeters configurado — ver Neighborhood.js y
+// securityFaceScan más abajo. Esto NO afecta al kiosco fijo (ScannerScreen):
+// ese sigue sin pedir ubicación, queda como respaldo tal cual estaba.
+const DEFAULT_CHECKIN_RADIUS_METERS = parseInt(process.env.CHECKIN_DEFAULT_RADIUS_METERS, 10) || 150;
 
 // Estos 3 endpoints son públicos (login/registro), así que son el punto
 // real de entrada de datos no confiables — antes un `username`/`password`
@@ -121,6 +129,47 @@ exports.securityFaceScan = async (req, res) => {
       return res.status(404).json({ error: `Rostro no reconocido. Contacte al administrador.${extra}` });
     }
 
+    // ── Geovalla por GPS (solo para el escaneo desde el celular propio del
+    // guardia — ver FaceScanScreen.js) ──────────────────────────────────────
+    // El kiosco fijo (ScannerScreen.js) nunca manda latitude/longitude en
+    // este request — queda como respaldo, sin cambios, sin pedir ubicación.
+    // Si llegan coordenadas, significa que el pedido viene del flujo
+    // personal y hay que validarlas antes de registrar nada: si no
+    // validáramos cuando faltan, cualquiera podría simplemente no mandarlas
+    // para saltarse el control.
+    const { latitude, longitude } = req.body;
+    if (latitude !== undefined || longitude !== undefined) {
+      const lat = parseFloat(latitude);
+      const lon = parseFloat(longitude);
+      if (Number.isNaN(lat) || Number.isNaN(lon)) {
+        return res.status(400).json({ error: 'Ubicación GPS inválida. Intentá de nuevo.' });
+      }
+
+      const neighborhood = matched.neighborhoodId
+        ? await Neighborhood.findByPk(matched.neighborhoodId, {
+            attributes: ['latitude', 'longitude', 'checkInRadiusMeters'],
+          })
+        : null;
+
+      // Si el barrio todavía no tiene coordenadas configuradas (o el
+      // guardia no tiene barrio asignado), no hay nada contra qué medir la
+      // distancia — se deja pasar en vez de bloquear a todos los guardias
+      // por una configuración que le falta cargar a un admin. El kiosco
+      // sigue disponible como respaldo en cualquier caso.
+      if (neighborhood?.latitude != null && neighborhood?.longitude != null) {
+        const radiusMeters = neighborhood.checkInRadiusMeters || DEFAULT_CHECKIN_RADIUS_METERS;
+        const distanceMeters = haversineDistanceMeters(lat, lon, neighborhood.latitude, neighborhood.longitude);
+
+        if (distanceMeters > radiusMeters) {
+          return res.status(400).json({
+            error: `Estás a ${Math.round(distanceMeters)}m del barrio — necesitás estar a ${radiusMeters}m o menos para marcar entrada/salida desde tu celular. Si estás en el barrio, probá desde el kiosco de la entrada.`,
+            distanceMeters: Math.round(distanceMeters),
+            radiusMeters,
+          });
+        }
+      }
+    }
+
     // Determinar si es ingreso o salida
     const { AttendanceRecord } = require('../models');
 
@@ -132,13 +181,24 @@ exports.securityFaceScan = async (req, res) => {
     const isCheckIn = !lastRecord || lastRecord.checkOut !== null;
 
     if (isCheckIn) {
-      // Calcular delay respecto al turno
+      // Calcular delay respecto al turno. Bug real detectado al probar
+      // (dato ya cargado como "8" en vez de "08:00"): sin el formato
+      // "HH:MM" exacto, `m` queda NaN, setHours() devuelve una fecha
+      // inválida, y el resultado termina siendo NaN — Postgres lo rechaza
+      // con un 500 crudo ("invalid input syntax for type integer") en vez
+      // de simplemente no calcular la demora. Se valida que h/m sean
+      // números reales antes de usarlos.
       let delayMinutes = 0;
       if (matched.shiftStart) {
         const [h, m] = matched.shiftStart.split(':').map(Number);
-        const shiftStartToday = new Date();
-        shiftStartToday.setHours(h, m, 0, 0);
-        delayMinutes = Math.max(0, Math.round((new Date() - shiftStartToday) / 60000));
+        // Number.isNaN(undefined) da false (no es "NaN", es "undefined") —
+        // un shiftStart sin ":" (ej. "8" en vez de "08:00") deja a `m` como
+        // undefined y se cuela igual. Number.isFinite() sí lo filtra.
+        if (Number.isFinite(h) && Number.isFinite(m)) {
+          const shiftStartToday = new Date();
+          shiftStartToday.setHours(h, m, 0, 0);
+          delayMinutes = Math.max(0, Math.round((new Date() - shiftStartToday) / 60000));
+        }
       }
 
       const record = await AttendanceRecord.create({

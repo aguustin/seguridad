@@ -67,8 +67,19 @@ export const changePassword = (currentPassword, newPassword) =>
 // timeout propio (a diferencia del fetch anterior) — el cold-start del
 // backend en Render Free (~30-50s) + inferencia de face-api quedan
 // contenidos por el timeout normal del sistema operativo para la conexión.
-export const faceScan = (fileUri) =>
-  multipartUpload('/auth/security/face-scan', fileUri, {}, { fieldName: 'faceImage', mimeType: 'image/jpeg' });
+//
+// location: { latitude, longitude } opcional — solo lo manda el escaneo
+// personal del guardia (FaceScanScreen), nunca el kiosco fijo
+// (ScannerScreen), que sigue sin pedir ubicación. El backend usa la
+// ausencia de estos campos para saber que es el kiosco y no exigir
+// geovalla — ver comentario en authController.securityFaceScan.
+export const faceScan = (fileUri, location) =>
+  multipartUpload(
+    '/auth/security/face-scan',
+    fileUri,
+    location ? { latitude: String(location.latitude), longitude: String(location.longitude) } : {},
+    { fieldName: 'faceImage', mimeType: 'image/jpeg' }
+  );
 
 // ── Admin - Barrios ────────────────────────────────────────────────────────
 export const getNeighborhoods = () => api.get('/admin/neighborhoods');

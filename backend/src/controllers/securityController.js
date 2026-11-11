@@ -2,6 +2,7 @@ const { SecurityStaff, AttendanceRecord, Message, Alert, PatrolRoute, PatrolSess
 const checkinService = require('../services/checkinService');
 const patrolService = require('../services/patrolService');
 const { sendPushNotification } = require('../services/notificationService');
+const { haversineDistanceMeters } = require('../utils/geo');
 
 // ── UBICACIÓN (tracking en background) ─────────────────────────────────────
 // El tracking en foreground manda la ubicación por Socket.IO (ver
@@ -423,20 +424,6 @@ exports.getMyPatrolDetail = async (req, res) => {
 // background), así que 5 minutos da margen de sobra para cortes de
 // conexión sin permitir usar una posición vieja para "falsear" un checkpoint.
 const MAX_LOCATION_AGE_MS = 5 * 60 * 1000;
-
-// Distancia entre dos coordenadas (fórmula de Haversine, matemática pura —
-// no amerita una librería nueva solo para esta cuenta).
-function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
-  const EARTH_RADIUS_M = 6371000;
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return EARTH_RADIUS_M * c;
-}
 
 // Chequeos comunes a las dos formas de registrar un checkpoint (GPS y QR,
 // ver scanCheckpointQR más abajo): ronda en curso del guardia, pertenencia

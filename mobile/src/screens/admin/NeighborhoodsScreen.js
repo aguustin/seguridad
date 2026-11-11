@@ -26,7 +26,7 @@ export default function NeighborhoodsScreen() {
   const [showModal, setShowModal] = useState(false);
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({ name: '', address: '', description: '', latitude: null, longitude: null });
+  const [form, setForm] = useState({ name: '', address: '', description: '', latitude: null, longitude: null, checkInRadiusMeters: '' });
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [mapRegion, setMapRegion] = useState(DEFAULT_REGION);
@@ -51,13 +51,14 @@ export default function NeighborhoodsScreen() {
       description: n.description || '',
       latitude: n.latitude || null,
       longitude: n.longitude || null,
+      checkInRadiusMeters: n.checkInRadiusMeters != null ? String(n.checkInRadiusMeters) : '',
     });
     setShowModal(true);
   }
 
   function openNew() {
     setEditingId(null);
-    setForm({ name: '', address: '', description: '', latitude: null, longitude: null });
+    setForm({ name: '', address: '', description: '', latitude: null, longitude: null, checkInRadiusMeters: '' });
     setShowModal(true);
   }
 
@@ -114,6 +115,7 @@ export default function NeighborhoodsScreen() {
         description: form.description.trim(),
         latitude: form.latitude ? parseFloat(form.latitude) : null,
         longitude: form.longitude ? parseFloat(form.longitude) : null,
+        checkInRadiusMeters: form.checkInRadiusMeters.trim() ? parseInt(form.checkInRadiusMeters, 10) : null,
       };
       if (editingId) {
         await updateNeighborhood(editingId, payload);
@@ -217,6 +219,20 @@ export default function NeighborhoodsScreen() {
               )}
               <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.3)" />
             </TouchableOpacity>
+
+            <Text style={styles.locationLabel}>Radio de check-in facial por GPS</Text>
+            <Input
+              dark
+              label="Radio en metros"
+              value={form.checkInRadiusMeters}
+              onChangeText={set('checkInRadiusMeters')}
+              placeholder="150 (valor por defecto si lo dejás vacío)"
+              icon="radio-outline"
+              keyboardType="numeric"
+            />
+            <Text style={styles.radiusHint}>
+              Qué tan lejos del punto marcado en el mapa puede estar un guardia para marcar entrada/salida desde su propio celular (no afecta al kiosco de la entrada, que sigue sin requerir ubicación).
+            </Text>
 
             <Button
               title={editingId ? 'Guardar cambios' : 'Crear barrio'}
@@ -352,6 +368,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     backgroundColor: COLORS.surface, borderRadius: 12, padding: 14,
     borderWidth: 1.5, borderColor: COLORS.surfaceBorder,
+  },
+  radiusHint: {
+    fontSize: 11, color: 'rgba(255,255,255,0.35)', lineHeight: 15,
+    marginTop: -8, marginBottom: 4,
   },
   mapPickerContent:    { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   mapPickerPlaceholder:{ fontSize: 14, color: 'rgba(255,255,255,0.35)' },

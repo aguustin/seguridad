@@ -43,6 +43,10 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: 7d
       FACE_MATCH_THRESHOLD: 0.5
+      # Radio por defecto (metros) para el check-in/check-out facial por
+      # GPS desde el celular del guardia, cuando un barrio no tiene su
+      # propio radio configurado (panel admin → Barrios).
+      CHECKIN_DEFAULT_RADIUS_METERS: 150
       # Crítico: sin esto el servidor corre en UTC y los check-ins de
       # guardias salen calculados con horas de diferencia respecto al
       # horario de turno real (ver authController.js — usa la hora local

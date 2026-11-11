@@ -66,10 +66,23 @@ exports.getNeighborhoods = async (req, res) => {
   }
 };
 
+// Bug real detectado al agregar checkInRadiusMeters: este create() nunca
+// pasaba latitude/longitude a Neighborhood.create() a pesar de que la app
+// ya las manda desde el selector de mapa — un barrio nuevo quedaba sin
+// coordenadas hasta que alguien lo editaba aparte. Se corrige acá de paso,
+// con una lista explícita de campos (mismo criterio que
+// updateSecurityStaff/updateClient) en vez de pasar req.body entero.
 exports.createNeighborhood = async (req, res) => {
   try {
-    const { name, address, description } = req.body;
-    const n = await Neighborhood.create({ name, address, description });
+    const { name, address, description, latitude, longitude, checkInRadiusMeters } = req.body;
+    const n = await Neighborhood.create({
+      name,
+      address,
+      description,
+      latitude: latitude != null && latitude !== '' ? parseFloat(latitude) : null,
+      longitude: longitude != null && longitude !== '' ? parseFloat(longitude) : null,
+      checkInRadiusMeters: checkInRadiusMeters != null && checkInRadiusMeters !== '' ? parseInt(checkInRadiusMeters, 10) : null,
+    });
     res.status(201).json(n);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -79,7 +92,14 @@ exports.createNeighborhood = async (req, res) => {
 exports.updateNeighborhood = async (req, res) => {
   try {
     const { id } = req.params;
-    await Neighborhood.update(req.body, { where: { id } });
+    const allowedFields = ['name', 'address', 'description', 'latitude', 'longitude', 'checkInRadiusMeters', 'isActive'];
+    const updates = {};
+    allowedFields.forEach((f) => { if (req.body[f] !== undefined) updates[f] = req.body[f]; });
+    if (updates.latitude != null && updates.latitude !== '') updates.latitude = parseFloat(updates.latitude);
+    if (updates.longitude != null && updates.longitude !== '') updates.longitude = parseFloat(updates.longitude);
+    if (updates.checkInRadiusMeters != null && updates.checkInRadiusMeters !== '') updates.checkInRadiusMeters = parseInt(updates.checkInRadiusMeters, 10);
+
+    await Neighborhood.update(updates, { where: { id } });
     const updated = await Neighborhood.findByPk(id);
     res.json(updated);
   } catch (err) {

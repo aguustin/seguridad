@@ -24,6 +24,12 @@ const OVAL_H = 280;
  * hay una cara estable se captura UNA foto y se manda al backend → según
  * la respuesta, loguea al guardia (check-in) o muestra la confirmación de
  * salida (check-out).
+ *
+ * Geovalla por GPS: a diferencia del kiosco fijo, acá hace falta estar
+ * dentro del radio configurado del barrio (ver useFaceScanner con
+ * requireLocation: true y authController.securityFaceScan) — el guardia
+ * no puede marcar entrada/salida desde su celular estando lejos. El kiosco
+ * sigue sin este requisito, como respaldo.
  */
 export default function FaceScanScreen({ navigation }) {
   const { login, logout, user } = useAuth();
@@ -31,7 +37,7 @@ export default function FaceScanScreen({ navigation }) {
   const {
     device, format, hasPermission, requestPermission, cameraRef,
     onFacesDetected, status, result,
-  } = useFaceScanner();
+  } = useFaceScanner({ requireLocation: true });
 
   const loggedInRef = useRef(false);
 

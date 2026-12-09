@@ -50,6 +50,13 @@ const Alert = sequelize.define('Alert', {
   resolvedAt: {
     type: DataTypes.DATE,
   },
+  // Cuándo se escaló por quedar sin resolver demasiado tiempo (ver
+  // reminderService.checkAlertEscalations) — null = todavía no escaló.
+  // Se manda una sola vez por alerta, igual que reminderSentAt en
+  // Assignment/PatrolSession.
+  escalatedAt: {
+    type: DataTypes.DATE,
+  },
 });
 
 module.exports = Alert;

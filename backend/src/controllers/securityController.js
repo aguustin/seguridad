@@ -1,4 +1,4 @@
-const { SecurityStaff, AttendanceRecord, Message, Alert, PatrolRoute, PatrolSession, PatrolCheckpoint, PatrolCheckpointVisit, Client, Visit, Assignment, VisitInvitation, Admin } = require('../models');
+const { SecurityStaff, AttendanceRecord, Message, Alert, AlertProtocol, PatrolRoute, PatrolSession, PatrolCheckpoint, PatrolCheckpointVisit, Client, Visit, Assignment, VisitInvitation, Admin } = require('../models');
 const checkinService = require('../services/checkinService');
 const patrolService = require('../services/patrolService');
 const { sendPushNotification } = require('../services/notificationService');
@@ -76,6 +76,28 @@ exports.getMyAttendance = async (req, res) => {
   }
 };
 
+// Nota de entrega de turno: el guardia la deja en cualquier momento de su
+// propio turno abierto (checkOut: null) — no solo al cerrar, porque el
+// check-out es automático vía escaneo facial y no hay ninguna pantalla con
+// campo de texto en ese momento. Se muestra al próximo guardia que hace
+// check-in en el mismo barrio — ver authController.securityFaceScan.
+exports.setHandoverNote = async (req, res) => {
+  try {
+    const { note } = req.body;
+    const record = await AttendanceRecord.findOne({
+      where: { securityStaffId: req.user.id, checkOut: null },
+      order: [['createdAt', 'DESC']],
+    });
+    if (!record) {
+      return res.status(400).json({ error: 'No tenés un turno abierto para dejar una nota' });
+    }
+    await record.update({ handoverNote: (note || '').trim() || null });
+    res.json(record);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 exports.getActiveColleagues = async (req, res) => {
   try {
     const staff = await SecurityStaff.findAll({
@@ -142,6 +164,19 @@ exports.getMyAlerts = async (req, res) => {
       limit: 20,
     });
     res.json(alerts);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Solo lectura para el guardia — la edición es exclusiva del admin (ver
+// adminController.upsertAlertProtocol). Devuelve todos los tipos a la vez
+// (son pocos) para que la app los tenga en memoria y busque por `type`
+// sin pegarle al backend por cada alerta que se abre.
+exports.getAlertProtocols = async (req, res) => {
+  try {
+    const protocols = await AlertProtocol.findAll();
+    res.json(protocols);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  Animated, Easing,
+  Animated, Easing, Alert as RNAlert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
@@ -68,6 +68,12 @@ export default function FaceScanScreen({ navigation }) {
     (async () => {
       await login(result.staff, result.token);
       connectSocket(result.token);
+      // Nota de entrega del turno anterior en este barrio (si la dejaron
+      // en las últimas 24h). Alert nativo: sobrevive al cambio de
+      // navegación que dispara login().
+      if (result.handoverNote) {
+        RNAlert.alert('📋 Nota del turno anterior', result.handoverNote);
+      }
       // En Expo Go, Android ya no soporta notificaciones remotas desde el
       // SDK 53 — ni se intenta ahí (evita el error nativo "runtime not
       // ready", que puede no ser un throw JS común atrapable por el catch

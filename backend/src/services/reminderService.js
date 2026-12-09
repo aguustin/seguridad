@@ -25,10 +25,21 @@ const ASSIGNMENT_PENDING_THRESHOLD_MS = 3 * 60 * 60 * 1000; // 3 horas
 // olvidó de finalizarla (una ronda normal dura mucho menos).
 const PATROL_IN_PROGRESS_THRESHOLD_MS = 5 * 60 * 60 * 1000; // 5 horas
 
+// Escalamiento de incidentes sin resolver — umbrales en minutos, no en
+// horas como el resto: una emergencia de cliente o una alerta de guardia
+// necesita atención ya. Por eso corre en su propio intervalo, más corto
+// que CHECK_INTERVAL_MS — si usara el de 30 min, una emergencia a los 11
+// minutos podría tardar hasta 30 en escalar, lo cual anula el sentido del
+// umbral de 10.
+const ESCALATION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // cada 5 minutos
+const CLIENT_EMERGENCY_ESCALATION_THRESHOLD_MS = 10 * 60 * 1000;  // 10 minutos
+const GUARD_ALERT_ESCALATION_THRESHOLD_MS      = 20 * 60 * 1000;  // 20 minutos
+
 function init() {
   setInterval(checkAssignmentReminders, CHECK_INTERVAL_MS);
   setInterval(checkPatrolReminders, CHECK_INTERVAL_MS);
-  console.log('[Reminders] Servicio iniciado — intervalo 30 min');
+  setInterval(checkAlertEscalations, ESCALATION_CHECK_INTERVAL_MS);
+  console.log('[Reminders] Servicio iniciado — intervalo 30 min (10/20 min para escalamiento de alertas)');
 }
 
 async function checkAssignmentReminders() {
@@ -95,4 +106,52 @@ async function checkPatrolReminders() {
   }
 }
 
-module.exports = { init };
+// Escala a TODOS los admins (push) una emergencia de cliente o una alerta
+// de guardia que sigue sin resolver pasado su umbral. Una sola vez por
+// alerta (escalatedAt), mismo criterio que el resto de este servicio.
+async function checkAlertEscalations() {
+  try {
+    const { Op } = require('sequelize');
+    const { Alert, Admin } = require('../models');
+
+    const stale = await Alert.findAll({
+      where: {
+        isRead: false,
+        escalatedAt: null,
+        [Op.or]: [
+          { type: 'client_emergency', createdAt: { [Op.lte]: new Date(Date.now() - CLIENT_EMERGENCY_ESCALATION_THRESHOLD_MS) } },
+          { type: 'guard_alert',      createdAt: { [Op.lte]: new Date(Date.now() - GUARD_ALERT_ESCALATION_THRESHOLD_MS) } },
+        ],
+      },
+    });
+
+    if (!stale.length) return;
+
+    const admins = await Admin.findAll({
+      where: { isActive: true, expoPushToken: { [Op.ne]: null } },
+      attributes: ['expoPushToken'],
+    });
+
+    for (const alert of stale) {
+      const label = alert.type === 'client_emergency' ? 'Emergencia' : 'Alerta de guardia';
+      await Promise.all(
+        admins.map((a) =>
+          sendPushNotification(
+            a.expoPushToken,
+            `🚨 ${label} sin atender`,
+            alert.title,
+            { type: 'alert_escalated', alertId: alert.id }
+          )
+        )
+      );
+      await alert.update({ escalatedAt: new Date() });
+    }
+    console.log(`[Reminders] ${stale.length} alerta(s) escalada(s) a ${admins.length} admin(s)`);
+  } catch (err) {
+    console.error('[Reminders] Error en escalamiento de alertas:', err.message);
+  }
+}
+
+// checkAlertEscalations se exporta también para poder ejecutarlo a mano
+// (pruebas / soporte) sin esperar al intervalo.
+module.exports = { init, checkAlertEscalations };

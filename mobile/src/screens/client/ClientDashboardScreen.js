@@ -217,6 +217,16 @@ export default function ClientDashboardScreen({ navigation }) {
             <Text style={styles.actionLabel}>Invitar visita</Text>
             <Text style={styles.actionDesc}>Generá un QR para agilizar el ingreso</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.actionCard}
+            onPress={() => navigation.navigate('GuestLists')}
+          >
+            <View style={[styles.actionIcon, { backgroundColor: 'rgba(252,211,77,0.15)' }]}>
+              <Ionicons name="people-outline" size={26} color={COLORS.accent} />
+            </View>
+            <Text style={styles.actionLabel}>Lista de invitados</Text>
+            <Text style={styles.actionDesc}>Un QR para un grupo (eventos, reuniones)</Text>
+          </TouchableOpacity>
         </View>
       </View>
 

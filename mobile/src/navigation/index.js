@@ -106,6 +106,8 @@ function AdminNavigator() {
       <Stack.Screen name="Assignments" component={AssignmentsScreen} options={{ title: 'Asignaciones' }} />
       <Stack.Screen name="ControlCenter" component={ControlCenterScreen} options={{ title: 'Centro de Control' }} />
       <Stack.Screen name="AuditLog" component={AuditLogScreen} options={{ title: 'Auditoría' }} />
+      <Stack.Screen name="AlertProtocols" component={require('../screens/admin/AlertProtocolsScreen').default} options={{ title: 'Protocolos de actuación' }} />
+      <Stack.Screen name="GuardWorkload" component={require('../screens/admin/GuardWorkloadScreen').default} options={{ title: 'Carga por guardia' }} />
     </Stack.Navigator>
   );
 }
@@ -124,6 +126,7 @@ function SecurityNavigator() {
       <Stack.Screen name="Visits" component={VisitsScreen} options={{ title: 'Visitas' }} />
       <Stack.Screen name="VisitHistory" component={VisitHistoryScreen} options={{ title: 'Historial de visitas' }} />
       <Stack.Screen name="ScanVisitorQR" component={ScanVisitorQRScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="GuestListCheck" component={require('../screens/security/GuestListCheckScreen').default} options={{ title: 'Lista de invitados' }} />
       <Stack.Screen name="ScanCheckpointQR" component={ScanCheckpointQRScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
@@ -144,6 +147,9 @@ function ClientNavigator() {
       <Stack.Screen name="ClientEmergency" component={EmergencyScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ClientChat" component={ClientChatScreen} options={{ title: 'Hablar con seguridad' }} />
       <Stack.Screen name="VisitInvitation" component={VisitInvitationScreen} options={{ title: 'Invitar visita' }} />
+      <Stack.Screen name="GuestLists" component={require('../screens/client/GuestListsScreen').default} options={{ title: 'Listas de invitados' }} />
+      <Stack.Screen name="GuestListCreate" component={require('../screens/client/GuestListCreateScreen').default} options={{ title: 'Nueva lista' }} />
+      <Stack.Screen name="GuestListDetail" component={require('../screens/client/GuestListDetailScreen').default} options={{ title: 'Lista de invitados' }} />
     </Stack.Navigator>
   );
 }

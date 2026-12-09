@@ -4,7 +4,7 @@ import {
   RefreshControl, Alert, ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getAlerts, resolveAlert, getGuardAlerts } from '../../services/api';
+import { getAlerts, resolveAlert, getGuardAlerts, getAlertProtocols } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { COLORS } from '../../config/constants';
 
@@ -31,9 +31,16 @@ export default function AdminAlertsScreen({ route }) {
   const [guardAlerts, setGuardAlerts] = useState([]);
   const [guardRefreshing, setGuardRefreshing] = useState(false);
 
+  // Protocolos de actuación por tipo ({ client_emergency: '...', ... }) —
+  // se cargan una vez y se muestran en las alertas pendientes.
+  const [protocols, setProtocols] = useState({});
+
   useEffect(() => {
     loadAlerts();
     loadGuardAlerts();
+    getAlertProtocols()
+      .then(({ data }) => setProtocols(Object.fromEntries(data.map((p) => [p.type, p.steps]))))
+      .catch(() => {});
     const socket = getSocket();
     if (!socket) return;
 
@@ -158,6 +165,7 @@ export default function AdminAlertsScreen({ route }) {
               item={item}
               isPending={section.key === 'pending'}
               onResolve={() => handleResolve(item.id)}
+              protocol={protocols.client_emergency}
             />
           )}
         />
@@ -183,7 +191,7 @@ export default function AdminAlertsScreen({ route }) {
             </View>
           ) : (
             guardAlerts.map((a) => (
-              <GuardAlertCard key={a.id} item={a} />
+              <GuardAlertCard key={a.id} item={a} protocol={protocols.guard_alert} />
             ))
           )}
         </ScrollView>
@@ -193,7 +201,22 @@ export default function AdminAlertsScreen({ route }) {
 }
 
 // ── Tarjeta emergencia de cliente ──────────────────────────────────────────
-function ClientAlertCard({ item, isPending, onResolve }) {
+// Protocolo de actuación — solo en alertas sin resolver (en una resuelta
+// ya no aporta nada y solo agrega ruido a la lista).
+function ProtocolBox({ steps }) {
+  if (!steps) return null;
+  return (
+    <View style={styles.protocolBox}>
+      <View style={styles.protocolHeader}>
+        <Ionicons name="list-outline" size={13} color={COLORS.info} />
+        <Text style={styles.protocolTitle}>Protocolo</Text>
+      </View>
+      <Text style={styles.protocolText}>{steps}</Text>
+    </View>
+  );
+}
+
+function ClientAlertCard({ item, isPending, onResolve, protocol }) {
   return (
     <View style={[styles.card, isPending ? styles.cardPending : styles.cardResolved]}>
       <View style={styles.cardHeader}>
@@ -236,6 +259,13 @@ function ClientAlertCard({ item, isPending, onResolve }) {
           <Text style={styles.resolvedAtText}>Resuelta el {formatDate(item.resolvedAt)}</Text>
         </View>
       )}
+      {isPending && item.escalatedAt && (
+        <View style={styles.escalatedRow}>
+          <Ionicons name="alert-circle" size={13} color={COLORS.danger} />
+          <Text style={styles.escalatedText}>Escalada — lleva más de 10 min sin atender</Text>
+        </View>
+      )}
+      {isPending && <ProtocolBox steps={protocol} />}
       {isPending && (
         <TouchableOpacity style={styles.resolveBtn} onPress={onResolve} activeOpacity={0.8}>
           <Ionicons name="checkmark" size={15} color={COLORS.white} />
@@ -247,7 +277,7 @@ function ClientAlertCard({ item, isPending, onResolve }) {
 }
 
 // ── Tarjeta alerta de guardia ──────────────────────────────────────────────
-function GuardAlertCard({ item }) {
+function GuardAlertCard({ item, protocol }) {
   const isResolved = item.isRead;
   const guardName  = item.guardFirstName
     ? `${item.guardFirstName} ${item.guardLastName}`
@@ -281,6 +311,8 @@ function GuardAlertCard({ item }) {
       <Text style={[styles.cardMsg, isResolved && styles.cardMsgResolved]}>
         {item.reason || item.message}
       </Text>
+
+      {!isResolved && <ProtocolBox steps={protocol} />}
 
       {/* Fecha resolución */}
       {isResolved && item.resolvedAt && (
@@ -362,6 +394,17 @@ const styles = StyleSheet.create({
 
   resolvedAtRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
   resolvedAtText:{ fontSize: 11, color: 'rgba(255,255,255,0.25)' },
+
+  protocolBox: {
+    backgroundColor: 'rgba(59,130,246,0.08)', borderRadius: 10,
+    padding: 10, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(59,130,246,0.25)',
+  },
+  protocolHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
+  protocolTitle:  { fontSize: 11, fontWeight: '700', color: COLORS.info, textTransform: 'uppercase', letterSpacing: 1 },
+  protocolText:   { fontSize: 13, color: 'rgba(255,255,255,0.75)', lineHeight: 19 },
+
+  escalatedRow:  { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
+  escalatedText: { fontSize: 12, color: COLORS.danger, fontWeight: '700' },
 
   resolveBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',

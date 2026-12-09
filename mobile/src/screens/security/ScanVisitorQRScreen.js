@@ -1,33 +1,62 @@
 import { useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { COLORS } from '../../config/constants';
 import { useQRScanner } from '../../hooks/useQRScanner';
 import { SCAN_STATUS } from '../../hooks/useFaceScanner';
 import QRScannerCamera from '../../components/QRScannerCamera';
-import { scanVisitInvitation } from '../../services/api';
+import { scanVisitInvitation, scanGuestList } from '../../services/api';
 
-// El QR nunca contiene los datos de la visita, solo esta referencia — ver
-// clientController.createVisitInvitation. El prefijo permite descartar de
-// entrada cualquier QR ajeno al sistema (una URL, un QR de WiFi, etc.) sin
-// ni siquiera llamar al backend.
-const QR_PREFIX = 'visit-invite:';
+// El QR nunca contiene los datos de la visita, solo una referencia — ver
+// clientController.createVisitInvitation y guestListController. El
+// prefijo permite descartar de entrada cualquier QR ajeno al sistema (una
+// URL, un QR de WiFi, etc.) sin ni siquiera llamar al backend.
+const INVITE_PREFIX = 'visit-invite:';
+const GUEST_LIST_PREFIX = 'guest-list:';
+
+// Un solo escáner para los dos tipos de QR de visita: el guardia no tiene
+// por qué saber si le muestran una invitación individual o la de una
+// lista. Al hook se le pasa prefijo vacío y el ruteo se hace acá.
+async function scanAnyVisitQR(rawValue) {
+  if (rawValue.startsWith(INVITE_PREFIX)) {
+    return scanVisitInvitation(rawValue.slice(INVITE_PREFIX.length));
+  }
+  if (rawValue.startsWith(GUEST_LIST_PREFIX)) {
+    return scanGuestList(rawValue.slice(GUEST_LIST_PREFIX.length));
+  }
+  // Mismo formato de error que un rechazo del backend, así el hook lo
+  // muestra igual.
+  const err = new Error('QR ajeno');
+  err.response = { data: { error: 'Este QR no corresponde a una invitación de visita' } };
+  throw err;
+}
 
 /**
- * Escanea el QR de una invitación de visita (generada por un cliente) y
- * registra el ingreso automáticamente — alternativa rápida al formulario
- * manual de VisitsScreen, que sigue existiendo sin cambios.
+ * Escanea el QR de una invitación de visita (individual o lista de
+ * invitados). Invitación individual: registra el ingreso automáticamente.
+ * Lista: abre la lista para que el guardia elija a quién deja entrar.
+ * El formulario manual de VisitsScreen sigue existiendo sin cambios.
  */
 export default function ScanVisitorQRScreen({ navigation }) {
+  const isFocused = useIsFocused();
   const { device, hasPermission, requestPermission, codeScanner, status, result, reset } = useQRScanner({
-    prefix: QR_PREFIX,
+    prefix: '',
     mismatchMessage: 'Este QR no corresponde a una invitación de visita',
-    scan: scanVisitInvitation,
+    scan: scanAnyVisitQR,
   });
 
   useEffect(() => {
     if (!hasPermission) requestPermission();
   }, []);
+
+  // Una lista no se "registra" sola: hay que elegir a la persona.
+  useEffect(() => {
+    if (result?.ok && result.data?.kind === 'guest_list') {
+      navigation.navigate('GuestListCheck', { list: result.data });
+      reset();
+    }
+  }, [result]);
 
   if (!hasPermission || !device) {
     return (
@@ -41,10 +70,10 @@ export default function ScanVisitorQRScreen({ navigation }) {
   }
 
   const isProcessing = status === SCAN_STATUS.PROCESSING;
-  const isSuccess = result?.ok;
+  const isSuccess = result?.ok && result.data?.kind !== 'guest_list';
   const isError = !!result && !result.ok;
 
-  let headline = 'Apuntá al QR de la invitación';
+  let headline = 'Apuntá al QR de la invitación o de la lista';
   if (isProcessing) headline = 'Procesando...';
   else if (isSuccess) headline = `Ingreso registrado: ${result.data?.visitorName || ''}`;
   else if (isError) headline = result.message || 'QR inválido';
@@ -55,7 +84,7 @@ export default function ScanVisitorQRScreen({ navigation }) {
     <View style={styles.container}>
       <QRScannerCamera
         device={device}
-        isActive={status === SCAN_STATUS.WAITING}
+        isActive={isFocused && status === SCAN_STATUS.WAITING}
         codeScanner={codeScanner}
       />
 

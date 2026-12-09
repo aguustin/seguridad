@@ -268,6 +268,8 @@ export default function AdminDashboardScreen({ navigation }) {
           <QuickAction icon="people-outline"      label="Visitas"       color={COLORS.info}    onPress={() => navigation.navigate('AdminVisits')} />
           <QuickAction icon="clipboard-outline"   label="Asignaciones"  color="#f472b6"        onPress={() => navigation.navigate('Assignments')} />
           <QuickAction icon="time-outline"        label="Auditoría"     color="#94a3b8"        onPress={() => navigation.navigate('AuditLog')} />
+          <QuickAction icon="list-outline"        label="Protocolos"    color={COLORS.danger}  onPress={() => navigation.navigate('AlertProtocols')} />
+          <QuickAction icon="stats-chart-outline" label="Carga guardias" color="#34d399"       onPress={() => navigation.navigate('GuardWorkload')} />
         </View>
       </View>
     </ScrollView>

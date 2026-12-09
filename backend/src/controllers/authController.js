@@ -214,11 +214,31 @@ exports.securityFaceScan = async (req, res) => {
         neighborhoodId: matched.neighborhoodId,
       });
 
+      // Nota de entrega de turno dejada por el último guardia que cerró
+      // turno en este mismo barrio (ver securityController.setHandoverNote).
+      // Acotado a las últimas 24h para no mostrar una nota vieja de hace
+      // una semana si nadie dejó una más reciente.
+      let handoverNote = null;
+      if (matched.neighborhoodId) {
+        const { Op } = require('sequelize');
+        const lastClosed = await AttendanceRecord.findOne({
+          where: {
+            neighborhoodId: matched.neighborhoodId,
+            checkOut: { [Op.ne]: null },
+            handoverNote: { [Op.ne]: null },
+            createdAt: { [Op.gte]: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          },
+          order: [['checkOut', 'DESC']],
+        });
+        handoverNote = lastClosed?.handoverNote || null;
+      }
+
       res.json({
         action: 'check_in',
         message: `Bienvenido ${matched.firstName} ${matched.lastName}`,
         time: new Date(),
         delayMinutes,
+        handoverNote,
         record,
         token,
         staff: { id: matched.id, role: 'security', firstName: matched.firstName, lastName: matched.lastName, neighborhoodId: matched.neighborhoodId },

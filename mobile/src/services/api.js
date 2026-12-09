@@ -134,6 +134,17 @@ export const deleteFinancialRecord = (id) => api.delete(`/admin/finances/${id}`)
 
 // ── Admin - Estadísticas operativas ────────────────────────────────────────
 export const getOperationalStats = (params) => api.get('/admin/statistics', { params });
+// Carga de trabajo por guardia (una fila por guardia, para comparar).
+export const getGuardWorkload = (params) => api.get('/admin/statistics/workload', { params });
+
+// Protocolos de actuación (uno por tipo de alerta). El admin los edita; el
+// guardia solo los lee (endpoint propio, sin requireAdmin).
+export const getAlertProtocols = () => api.get('/admin/alert-protocols');
+export const updateAlertProtocol = (type, steps) => api.put(`/admin/alert-protocols/${type}`, { steps });
+export const getAlertProtocolsForGuard = () => api.get('/security/alert-protocols');
+
+// Nota de entrega de turno (la ve el próximo guardia que entra al barrio).
+export const setHandoverNote = (note) => api.patch('/security/attendance/handover-note', { note });
 
 // ── Admin - Administradores ────────────────────────────────────────────────
 export const createAdmin = (data) => api.post('/admin/admins', data);
@@ -181,6 +192,19 @@ export const getAdminVisits = (params) => api.get('/admin/visits', { params });
 // ── Client - Invitaciones de visita (QR) ───────────────────────────────────
 export const createVisitInvitation = (visitorName) => api.post('/client/visit-invitations', { visitorName });
 export const getVisitInvitations = () => api.get('/client/visit-invitations');
+
+// ── Listas de invitados (un QR para un grupo) ──────────────────────────────
+// Propietario
+export const createGuestList = (data) => api.post('/client/guest-lists', data);
+export const getMyGuestLists = () => api.get('/client/guest-lists');
+export const getMyGuestList = (id) => api.get(`/client/guest-lists/${id}`);
+export const cancelGuestList = (id) => api.patch(`/client/guest-lists/${id}/cancel`);
+export const addGuestListMember = (id, member) => api.post(`/client/guest-lists/${id}/members`, member);
+export const updateGuestListMember = (id, memberId, data) => api.patch(`/client/guest-lists/${id}/members/${memberId}`, data);
+export const removeGuestListMember = (id, memberId) => api.delete(`/client/guest-lists/${id}/members/${memberId}`);
+// Guardia
+export const scanGuestList = (guestListId) => api.post('/security/guest-lists/scan', { guestListId });
+export const registerGuestEntry = (id, memberId) => api.post(`/security/guest-lists/${id}/members/${memberId}/enter`);
 
 // ── Security - Asignaciones ────────────────────────────────────────────────
 export const getMyAssignments = () => api.get('/security/assignments');

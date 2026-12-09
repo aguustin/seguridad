@@ -37,6 +37,15 @@ const AttendanceRecord = sequelize.define('AttendanceRecord', {
   notes: {
     type: DataTypes.TEXT,
   },
+  // Nota de entrega de turno: lo que el guardia quiere que sepa el próximo
+  // guardia que haga check-in en el mismo barrio (ej. "ronda del sector sur
+  // pendiente", "portón trasero con la traba floja"). Se puede completar en
+  // cualquier momento del turno (no solo al cerrar), y se muestra al
+  // siguiente guardia que entra — ver authController.securityFaceScan y
+  // securityController.setHandoverNote.
+  handoverNote: {
+    type: DataTypes.TEXT,
+  },
 });
 
 module.exports = AttendanceRecord;

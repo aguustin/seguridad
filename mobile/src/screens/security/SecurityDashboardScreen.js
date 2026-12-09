@@ -9,6 +9,7 @@ import {
   getMyProfile, getActiveColleagues, getMyAlerts,
   sendGuardAlert, resolveGuardAlert, getMyActiveAlert, confirmCheckin,
   getMyAssignments, completeAssignment,
+  getAlertProtocolsForGuard, setHandoverNote,
 } from '../../services/api';
 import { getSocket, updateLocation } from '../../services/socket';
 import * as Location from 'expo-location';
@@ -31,6 +32,13 @@ export default function SecurityDashboardScreen({ navigation }) {
 
   // Check-in pendiente
   const [checkinSession, setCheckinSession] = useState(null); // sessionId pendiente
+
+  // Protocolo para alertas de guardia (se muestra junto a la alerta activa)
+  const [guardProtocol, setGuardProtocol] = useState(null);
+
+  // Nota de entrega de turno: la ve el próximo guardia que entra al barrio.
+  const [handoverNote, setHandoverNoteText] = useState('');
+  const [savingNote, setSavingNote]         = useState(false);
 
   // Suscripción activa de watchPositionAsync (foreground). Se guarda en un
   // ref porque hay que poder frenarla al pasar a background, y un ref no
@@ -196,6 +204,23 @@ export default function SecurityDashboardScreen({ navigation }) {
       setAssignments(as.data);
     } catch {}
     finally { setRefreshing(false); }
+    // Aparte del Promise.all: si falla no tiene que tirar abajo el resto
+    // del dashboard (es información de apoyo, no crítica).
+    getAlertProtocolsForGuard()
+      .then(({ data }) => setGuardProtocol(data.find((p) => p.type === 'guard_alert')?.steps || null))
+      .catch(() => {});
+  }
+
+  async function handleSaveHandoverNote() {
+    setSavingNote(true);
+    try {
+      await setHandoverNote(handoverNote);
+      Alert.alert('Nota guardada', 'La va a ver el próximo guardia que entre al barrio.');
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.error || err.message);
+    } finally {
+      setSavingNote(false);
+    }
   }
 
   async function handleCompleteAssignment(id) {
@@ -328,6 +353,12 @@ export default function SecurityDashboardScreen({ navigation }) {
             <Text style={styles.activeAlertReason} numberOfLines={3}>
               {activeAlert.reason}
             </Text>
+            {!!guardProtocol && (
+              <View style={styles.protocolBox}>
+                <Text style={styles.protocolTitle}>QUÉ HACER</Text>
+                <Text style={styles.protocolText}>{guardProtocol}</Text>
+              </View>
+            )}
             <TouchableOpacity style={styles.resolveBtn} onPress={handleResolveAlert}>
               <Ionicons name="checkmark-circle-outline" size={16} color={COLORS.success} />
               <Text style={styles.resolveBtnText}>Terminar alerta</Text>
@@ -379,6 +410,23 @@ export default function SecurityDashboardScreen({ navigation }) {
             ))}
           </View>
         )}
+
+        {/* Nota de entrega de turno */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Nota para el próximo turno</Text>
+          <TextInput
+            style={styles.handoverInput}
+            value={handoverNote}
+            onChangeText={setHandoverNoteText}
+            placeholder="Ej: portón trasero con la traba floja, ronda del sector sur pendiente…"
+            placeholderTextColor="rgba(255,255,255,0.3)"
+            multiline
+          />
+          <TouchableOpacity style={styles.handoverBtn} onPress={handleSaveHandoverNote} disabled={savingNote}>
+            <Ionicons name="save-outline" size={15} color={COLORS.primary} />
+            <Text style={styles.handoverBtnText}>{savingNote ? 'Guardando…' : 'Guardar nota'}</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Alertas del admin */}
         {alerts.length > 0 && (
@@ -566,6 +614,18 @@ const styles = StyleSheet.create({
   activeAlertDot:    { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.danger },
   activeAlertTitle:  { fontSize: 13, fontWeight: '800', color: COLORS.danger },
   activeAlertReason: { fontSize: 13, color: 'rgba(255,255,255,0.75)', lineHeight: 19 },
+  protocolBox:   { backgroundColor: 'rgba(59,130,246,0.1)', borderRadius: 10, padding: 10, marginTop: 10, borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)' },
+  protocolTitle: { fontSize: 10, fontWeight: '800', color: COLORS.info, letterSpacing: 1.2, marginBottom: 4 },
+  protocolText:  { fontSize: 13, color: 'rgba(255,255,255,0.8)', lineHeight: 19 },
+  handoverInput: {
+    backgroundColor: COLORS.surface, borderRadius: 12, borderWidth: 1, borderColor: COLORS.surfaceBorder,
+    color: COLORS.white, fontSize: 14, padding: 12, minHeight: 70, textAlignVertical: 'top',
+  },
+  handoverBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: COLORS.accent, borderRadius: 10, paddingVertical: 10, marginTop: 8,
+  },
+  handoverBtnText: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
   resolveBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     marginTop: 12, paddingTop: 12,

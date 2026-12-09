@@ -16,6 +16,9 @@ const Visit = require('./Visit');
 const Assignment = require('./Assignment');
 const AuditLog = require('./AuditLog');
 const VisitInvitation = require('./VisitInvitation');
+const AlertProtocol = require('./AlertProtocol');
+const GuestList = require('./GuestList');
+const GuestListMember = require('./GuestListMember');
 
 // Associations
 Neighborhood.hasMany(SecurityStaff, { foreignKey: 'neighborhoodId', as: 'staff' });
@@ -89,6 +92,18 @@ VisitInvitation.belongsTo(Client, { foreignKey: 'createdByClientId', as: 'create
 
 VisitInvitation.belongsTo(Visit, { foreignKey: 'usedVisitId', as: 'usedVisit' });
 
+// ── Listas de invitados (un QR para un grupo) ───────────────────────────────
+Neighborhood.hasMany(GuestList, { foreignKey: 'neighborhoodId', as: 'guestLists' });
+GuestList.belongsTo(Neighborhood, { foreignKey: 'neighborhoodId', as: 'neighborhood' });
+
+Client.hasMany(GuestList, { foreignKey: 'createdByClientId', as: 'guestLists' });
+GuestList.belongsTo(Client, { foreignKey: 'createdByClientId', as: 'createdBy' });
+
+GuestList.hasMany(GuestListMember, { foreignKey: 'guestListId', as: 'members', onDelete: 'CASCADE' });
+GuestListMember.belongsTo(GuestList, { foreignKey: 'guestListId', as: 'list' });
+
+GuestListMember.belongsTo(Visit, { foreignKey: 'visitId', as: 'visit' });
+
 module.exports = {
   Admin,
   Neighborhood,
@@ -108,4 +123,7 @@ module.exports = {
   Assignment,
   AuditLog,
   VisitInvitation,
+  AlertProtocol,
+  GuestList,
+  GuestListMember,
 };

@@ -6,7 +6,10 @@ const {
   Neighborhood,
   AttendanceRecord,
   Alert,
+  AlertProtocol,
   FinancialRecord,
+  PatrolSession,
+  Visit,
 } = require('../models');
 const { sendWakeUpAlert, sendPushNotification } = require('../services/notificationService');
 const { makeUserJoinRoom, makeUserLeaveRoom } = require('../services/socketService');
@@ -721,6 +724,50 @@ exports.resolveAlert = async (req, res) => {
     }
 
     res.json({ message: 'Alerta resuelta' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── PROTOCOLOS DE ACTUACIÓN ──────────────────────────────────────────────────
+// Un texto por tipo de alerta (no por barrio ni por alerta individual —
+// alcanza para esta escala). Se edita desde el panel de admin y se muestra
+// tanto a admins como a guardias cuando abren una alerta de ese tipo (ver
+// securityController.getAlertProtocols para el lado del guardia).
+exports.getAlertProtocols = async (req, res) => {
+  try {
+    const protocols = await AlertProtocol.findAll();
+    res.json(protocols);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.upsertAlertProtocol = async (req, res) => {
+  try {
+    const { type } = req.params;
+    const { steps } = req.body;
+    if (!steps || !steps.trim()) {
+      return res.status(400).json({ error: 'El protocolo no puede estar vacío' });
+    }
+
+    const [protocol] = await AlertProtocol.findOrCreate({
+      where: { type },
+      defaults: { steps: steps.trim() },
+    });
+    if (protocol.steps !== steps.trim()) {
+      await protocol.update({ steps: steps.trim() });
+    }
+
+    await auditService.log({
+      actorId: req.user.id,
+      action: 'alertProtocol.update',
+      entityType: 'AlertProtocol',
+      entityId: protocol.id,
+      metadata: { type },
+    });
+
+    res.json(protocol);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -35,6 +35,10 @@ router.patch('/alerts/:id/resolve', adminController.resolveAlert);
 // Historial alertas de guardias
 router.get('/guard-alerts', adminController.getGuardAlerts);
 
+// Protocolos de actuación (uno por tipo de alerta)
+router.get('/alert-protocols', adminController.getAlertProtocols);
+router.put('/alert-protocols/:type', adminController.upsertAlertProtocol);
+
 // Clientes
 router.post('/clients', upload.single('profilePhoto'), adminController.registerClient);
 router.get('/clients', adminController.getClients);

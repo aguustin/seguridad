@@ -5,5 +5,6 @@ const statisticsController = require('../controllers/statisticsController');
 router.use(authenticate, requireAdmin);
 
 router.get('/', statisticsController.getOperationalStats);
+router.get('/workload', statisticsController.getGuardWorkload);
 
 module.exports = router;

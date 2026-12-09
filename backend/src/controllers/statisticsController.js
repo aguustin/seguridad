@@ -25,7 +25,7 @@
 const { Op } = require('sequelize');
 const {
   PatrolRoute, PatrolSession, PatrolCheckpointVisit,
-  Visit, Assignment, Alert, Client, AttendanceRecord,
+  Visit, Assignment, Alert, Client, AttendanceRecord, SecurityStaff,
 } = require('../models');
 const { getPeriodRange } = require('../utils/periodRange');
 
@@ -257,3 +257,81 @@ async function getAttendanceStats({ from, neighborhoodId, securityStaffId }) {
 
   return { checkIns, lateCheckIns };
 }
+
+// ── CARGA DE TRABAJO POR GUARDIA ─────────────────────────────────────────
+// Una fila por guardia activo, para comparar carga/productividad entre
+// ellos en el período — distinto de getOperationalStats (que ya acepta
+// securityStaffId, pero solo da el total de UNO a la vez, no una tabla
+// comparativa). N+1 consultas a propósito: mismo volumen chico que el
+// resto del proyecto asume (decenas/pocos cientos de guardias), no
+// amerita una sola query agregada más compleja para esta escala.
+exports.getGuardWorkload = async (req, res) => {
+  try {
+    const { period, neighborhoodId } = req.query;
+    if (neighborhoodId && !UUID_RE.test(neighborhoodId)) {
+      return res.status(400).json({ error: 'neighborhoodId inválido' });
+    }
+
+    const { from } = getPeriodRange(period);
+
+    const staffWhere = { isActive: true };
+    if (neighborhoodId) staffWhere.neighborhoodId = neighborhoodId;
+    const staff = await SecurityStaff.findAll({
+      where: staffWhere,
+      attributes: ['id', 'firstName', 'lastName', 'neighborhoodId'],
+    });
+
+    const rows = await Promise.all(staff.map(async (s) => {
+      const attendanceWhere = { securityStaffId: s.id };
+      if (from) attendanceWhere.checkIn = { [Op.gte]: from };
+      const records = await AttendanceRecord.findAll({
+        where: attendanceWhere,
+        attributes: ['checkIn', 'checkOut', 'checkInDelayMinutes'],
+      });
+      const hoursWorkedMs = records.reduce(
+        (sum, r) => r.checkOut ? sum + (new Date(r.checkOut) - new Date(r.checkIn)) : sum,
+        0
+      );
+
+      const patrolWhere = { securityStaffId: s.id, status: 'completed' };
+      if (from) patrolWhere.startedAt = { [Op.gte]: from };
+
+      const visitWhere = { registeredByStaffId: s.id };
+      if (from) visitWhere.entryAt = { [Op.gte]: from };
+
+      const assignmentWhere = { securityStaffId: s.id, status: 'completed' };
+      if (from) assignmentWhere.createdAt = { [Op.gte]: from };
+
+      // Alert no tiene FK real a SecurityStaff (mismo criterio documentado
+      // arriba en getAlertStats) — se filtra por convención: senderId +
+      // senderType, que sendGuardAlert siempre completa así.
+      const alertWhere = { senderId: s.id, senderType: 'security', type: 'guard_alert' };
+      if (from) alertWhere.createdAt = { [Op.gte]: from };
+
+      const [roundsCompleted, visitsRegistered, assignmentsCompleted, alertsSent] = await Promise.all([
+        PatrolSession.count({ where: patrolWhere }),
+        Visit.count({ where: visitWhere }),
+        Assignment.count({ where: assignmentWhere }),
+        Alert.count({ where: alertWhere }),
+      ]);
+
+      return {
+        staffId: s.id,
+        firstName: s.firstName,
+        lastName: s.lastName,
+        neighborhoodId: s.neighborhoodId,
+        checkIns: records.length,
+        lateCheckIns: records.filter((r) => r.checkInDelayMinutes > 0).length,
+        hoursWorked: Math.round((hoursWorkedMs / 3600000) * 10) / 10,
+        roundsCompleted,
+        visitsRegistered,
+        assignmentsCompleted,
+        alertsSent,
+      };
+    }));
+
+    res.json({ period: period || 'total', from: from || null, to: new Date(), rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};

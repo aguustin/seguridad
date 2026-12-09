@@ -7,10 +7,12 @@ router.use(authenticate, requireSecurity);
 router.get('/profile', securityController.getMyProfile);
 router.post('/location', securityController.updateLocation);
 router.get('/attendance', securityController.getMyAttendance);
+router.patch('/attendance/handover-note', securityController.setHandoverNote);
 router.get('/colleagues', securityController.getActiveColleagues);
 router.get('/active-guards', securityController.getActiveGuardsStatus);
 router.get('/chat', securityController.getChatMessages);
 router.get('/alerts', securityController.getMyAlerts);
+router.get('/alert-protocols', securityController.getAlertProtocols);
 
 // Alertas del guardia
 router.post('/guard-alert', securityController.sendGuardAlert);
@@ -36,6 +38,10 @@ router.get('/visits/active', securityController.getActiveVisits);
 router.get('/visits', securityController.getVisitHistory);
 router.patch('/visits/:id/exit', securityController.registerVisitExit);
 router.post('/visits/scan', securityController.scanVisitInvitation);
+
+// Listas de invitados: ver la lista del QR y registrar el ingreso de una persona
+router.post('/guest-lists/scan', require('../controllers/guestListController').scanGuestList);
+router.post('/guest-lists/:id/members/:memberId/enter', require('../controllers/guestListController').registerGuestEntry);
 
 // Asignaciones (tareas puntuales del admin al guardia)
 router.get('/assignments', securityController.getMyAssignments);

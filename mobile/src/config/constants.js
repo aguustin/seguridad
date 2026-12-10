@@ -13,7 +13,7 @@
 // El fallback a localhost solo sirve para que el bundle no rompa si a
 // alguien se le olvida configurar la variable — no es utilizable desde un
 // dispositivo físico.
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.220.59:3000';
 
 export const API_URL = `${API_BASE_URL}/api`;
 export const SOCKET_URL = API_BASE_URL;
